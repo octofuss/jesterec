@@ -30,6 +30,9 @@ struct SettingsView: View {
                         folderRow("video folder", $model.settings.videoFolder,
                                   hint: "Every video goes here: screen recordings, plus mp4 and mov downloads from links. Click to pick another folder or make a new one.")
                     }
+                    group("clipboard clips") {
+                        ClipsRow()
+                    }
                     group("trimming") {
                         toggleRow("trim silence automatically", $model.settings.autoTrim,
                                   hint: "Cuts the dead air at the start and end of an audio recording, so the file begins right when the sound does. Quiet gaps in the middle are kept.")
@@ -51,10 +54,12 @@ struct SettingsView: View {
                                   hint: "How many slices of sound per second. Match your DAW project: 44.1 kHz is the music standard, 48 kHz is the video standard.")
                         pickerRow("channels", $model.settings.stereo, [(true, "stereo"), (false, "mono")],
                                   hint: "Stereo keeps left and right separate. Mono blends them into one, which halves the file size.")
-                        toggleRow("save automatically on stop", $model.settings.autoSave,
-                                  hint: "On: the file is saved the moment you press stop. Off: you can trim it first and press save yourself.")
-                        toggleRow("also copy to clipboard", $model.settings.copyAudioToClipboard,
-                                  hint: "After saving, the file is copied too, so you can paste it straight into your DAW or Finder with ⌘V.")
+                        pickerRow("when a recording ends", $model.settings.audioDestination, [(.clipboard, "clipboard"), (.folder, "folder")],
+                                  hint: "Clipboard: the recording is ready to paste (⌘V) or drag into your DAW, but isn't saved to your folder, so you can tweak the trim and copy again. Folder: it's saved in your audio folder. You can also switch this on the audio tab.")
+                        toggleRow("finish automatically on stop", $model.settings.autoSave,
+                                  hint: "On: the moment you press stop, the recording is saved (or copied, in clipboard mode). Off: you trim it first, then press save or copy yourself.")
+                        toggleRow("also copy saved files", $model.settings.copyAudioToClipboard,
+                                  hint: "In folder mode: after saving, the file is copied too, so you can paste it straight into your DAW or Finder with ⌘V.")
                         toggleRow("add BPM & key to names", $model.settings.tagBpmKey,
                                   hint: "jesterec guesses the tempo and key and adds them to the file name, like Sample_014_92bpm_Am.wav. It's a guess, so check it by ear.")
                         textRow("file names", $model.settings.samplePrefix, suffix: model.settings.tagBpmKey ? "_001_92bpm_Am.wav" : "_001.wav",
@@ -237,5 +242,33 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
         }
+    }
+}
+
+/// Size of jesterec's clip folder (clipboard-only takes and drags before saving), with a button to clear it.
+private struct ClipsRow: View {
+    @State private var size: Int64 = 0
+    @State private var cleared = false
+    @State private var failed = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(failed ? "couldn’t clear, try again" : (cleared ? "cleared" : "\(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) used"))
+                .font(.system(size: 13, weight: .medium)).foregroundStyle(failed ? J.redDark : J.ink)
+            Spacer(minLength: 8)
+            Button("show") { NSWorkspace.shared.open(FileStore.clipsDir) }
+                .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(J.sageDark)
+            Button("move to Trash") {
+                do { try FileStore.clearClips(); cleared = true; failed = false } catch { failed = true }
+                size = FileStore.clipsSize()
+            }
+            .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(J.redDark)
+            .disabled(size == 0)
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .help("Recordings you only copied or dragged (never saved) are kept here, because your DAW may still be using them. Clear them once you've saved or bounced what you need. They go to the Trash, so you can get them back.")
+        .onAppear { size = FileStore.clipsSize() }
     }
 }

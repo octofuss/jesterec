@@ -41,6 +41,42 @@ enum FileStore {
 
     static func revealInFinder(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
 
+    // MARK: clips (clipboard-only audio and drag-before-save)
+
+    /// jesterec's own folder for audio that isn't saved to your audio folder. Kept until you clear it,
+    /// because a DAW may still be pointing at a clip you dragged in.
+    static var clipsDir: URL {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("jesterec/Clips", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    /// A fresh place for a clip called `name` (each clip gets its own subfolder, so names never clash).
+    static func clipURL(_ name: String) -> URL {
+        let dir = clipsDir.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent(name)
+    }
+
+    static func clipsSize() -> Int64 {
+        let fm = FileManager.default
+        guard let e = fm.enumerator(at: clipsDir, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for case let url as URL in e {
+            total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return total
+    }
+
+    /// Moves every clip to the Trash (recoverable), leaving an empty clips folder.
+    static func clearClips() throws {
+        let fm = FileManager.default
+        for item in (try? fm.contentsOfDirectory(at: clipsDir, includingPropertiesForKeys: nil)) ?? [] {
+            try fm.trashItem(at: item, resultingItemURL: nil)
+        }
+    }
+
     static func openFolder(_ path: String) {
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

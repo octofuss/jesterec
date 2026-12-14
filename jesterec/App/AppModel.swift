@@ -22,6 +22,8 @@ struct Take {
     var backup: [URL] = []
     /// detected tempo / key of the current selection (when the setting is on)
     var musical: Musical.Result?
+    /// the selection that's currently on the clipboard as a clip (clipboard-only mode)
+    var clipboardRange: ClosedRange<Int>?
 
     var frames: Int { channels.first?.count ?? 0 }
     var selectionSeconds: Double { Double(end - start) / sampleRate }
@@ -67,6 +69,8 @@ final class AppModel: ObservableObject {
     private var player: AVAudioPlayer?
     private var playTimer: Timer?
     private var hotKeys: [HotKey] = []
+    /// last rendered clip, reused while the selection and format don't change
+    private var clipCache: (range: ClosedRange<Int>, key: String, url: URL)?
     static let liveColumns = 150
 
     init() {
@@ -258,7 +262,59 @@ final class AppModel: ObservableObject {
             return
         }
         if let note { notice = note }
-        if settings.autoSave { await save() }
+        guard settings.autoSave else { return }
+        if settings.audioDestination == .clipboard { copyClip() } else { await save() }
+    }
+
+    // MARK: clips (clipboard only, and dragging before saving)
+
+    /// A WAV of exactly what's selected right now: the saved file if it matches, otherwise a clip in
+    /// jesterec's clip folder (never your audio folder). Fast enough to run when a drag starts.
+    func currentAudioFile() throws -> URL {
+        guard let t = take else { throw JError("There's nothing recorded yet.") }
+        if let u = t.savedURL, t.savedRange == t.start...t.end, FileManager.default.fileExists(atPath: u.path) { return u }
+        let s = settings
+        let key = "\(s.bitDepth)|\(s.sampleRate)|\(s.stereo)|\(s.samplePrefix)|\(s.tagBpmKey)"
+        if let c = clipCache, c.range == t.start...t.end, c.key == key, FileManager.default.fileExists(atPath: c.url.path) { return c.url }
+        var out = AudioMath.slice(t.channels, start: t.start, end: t.end, sampleRate: t.sampleRate)
+        if !s.stereo { out = AudioMath.mono(out) }
+        out = try AudioMath.resample(out, from: t.sampleRate, to: Double(s.sampleRate))
+        let data = try WAV.encode(out, sampleRate: s.sampleRate, bitDepth: s.bitDepth)
+        let suffix = s.tagBpmKey ? (t.musical?.nameSuffix ?? "") : ""
+        let name = (try? FileStore.nextURL(folder: s.audioFolder, prefix: s.samplePrefix, ext: "wav", suffix: suffix).lastPathComponent) ?? "\(s.samplePrefix).wav"
+        let url = FileStore.clipURL(name)
+        try data.write(to: url, options: .atomic)
+        clipCache = (t.start...t.end, key, url)
+        return url
+    }
+
+    /// What a drag out of the result card carries: the real file, so DAWs and Finder take it like any WAV.
+    func dragProvider() -> NSItemProvider {
+        do {
+            let url = try currentAudioFile()
+            return NSItemProvider(contentsOf: url) ?? NSItemProvider()
+        } catch {
+            message = "Couldn’t prepare the file for dragging: \(error.localizedDescription)"
+            return NSItemProvider()
+        }
+    }
+
+    /// Clipboard-only mode: put the current selection on the clipboard without saving it to your folder.
+    func copyClip() {
+        guard take != nil else { return }
+        stopPreview()
+        do {
+            let url = try currentAudioFile()
+            guard Clipboard.copy(url) else { message = "Couldn’t put the clip on the clipboard."; return }
+            take?.clipboardRange = take.map { $0.start...$0.end }
+            lastCopied = true
+            if !library.contains(where: { $0.path == url.path }), let t = take {
+                addToLibrary(LibraryItem(kind: .sample, path: url.path, duration: t.selectionSeconds, created: Date(),
+                                         format: "\(settings.bitDepth)-bit WAV · clipboard"))
+            }
+        } catch {
+            message = "Couldn’t make the clip: \(error.localizedDescription)"
+        }
     }
 
     /// Re-run trimming after a settings change.

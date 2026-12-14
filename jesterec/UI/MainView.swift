@@ -70,7 +70,9 @@ struct MainView: View {
         case .countdown: return "get ready"
         case .recording: return "recording"
         case .processing: return model.settings.mode == .audio && model.settings.autoTrim ? "trimming" : "finishing"
-        case .review: return "review"
+        case .review:
+            if let t = model.take, let r = t.clipboardRange, r == t.start...t.end { return "on clipboard" }
+            return "review"
         case .saving: return "saving"
         case .saved: return "saved"
         case .error: return "needs attention"
@@ -211,22 +213,42 @@ struct AudioSourceBar: View {
                     .help(model.settings.micDeviceName ?? "default microphone")
                 if model.settings.audioUseMic { MicPicker().transition(.scale.combined(with: .opacity)) }
                 Spacer()
-                Text(sourceSummary)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(model.settings.audioUseSystem || model.settings.audioUseMic ? J.ink3 : J.redDark)
+                DestinationPicker()
             }
             .animation(J.spring, value: model.settings.audioUseMic)
         }
         .disabled(model.isRecording || model.isBusy)
     }
+}
 
-    private var sourceSummary: String {
-        switch (model.settings.audioUseSystem, model.settings.audioUseMic) {
-        case (true, true): return "both, mixed"
-        case (true, false): return "Mac only"
-        case (false, true): return "mic only"
-        case (false, false): return "turn one on"
+/// Audio mode, picked before recording: keep takes on the clipboard only, or save them to the folder.
+struct DestinationPicker: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        let clip = model.settings.audioDestination == .clipboard
+        JMenu(width: 270) {
+            HStack(spacing: 4) {
+                Image(systemName: clip ? "doc.on.clipboard" : "folder").font(.system(size: 10.5, weight: .semibold))
+                Text(clip ? "clipboard" : "folder").font(.system(size: 12, weight: .semibold))
+                Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold))
+            }
+            .foregroundStyle(J.sageDark)
+            .padding(.horizontal, 10).frame(height: 28)
+            .background(Capsule().fill(J.paper))
+            .overlay(Capsule().strokeBorder(J.hairline))
+        } content: {
+            JMenuHeader(text: "when a recording ends")
+            JMenuItem(title: "clipboard only", subtitle: "ready to ⌘V or drag into your DAW, not saved to a folder",
+                      systemImage: "doc.on.clipboard", checked: clip) {
+                model.settings.audioDestination = .clipboard
+            }
+            JMenuItem(title: "save to folder", subtitle: "kept in \(FileStore.displayPath(model.settings.audioFolder))",
+                      systemImage: "folder", checked: !clip) {
+                model.settings.audioDestination = .folder
+            }
         }
+        .help(clip ? "Recordings go to the clipboard only. Press save on one to keep it in your folder."
+                   : "Recordings are saved to your audio folder.")
     }
 }
 
@@ -462,14 +484,38 @@ struct ResultCard: View {
         let name = saved ? (t.savedURL?.lastPathComponent ?? "") : ((try? FileStore.nextURL(folder: s.audioFolder, prefix: s.samplePrefix, ext: "wav", suffix: suffix).lastPathComponent) ?? "")
         let musical = s.tagBpmKey ? t.musical?.display.map { " · \($0)" } ?? "" : ""
         let meta = "\(formatDuration(t.selectionSeconds)) · \(s.bitDepth)-bit · \(s.sampleRate == 44100 ? "44.1" : "48") kHz\(s.stereo ? "" : " · mono")\(musical)"
+        let clipMode = s.audioDestination == .clipboard
+        let onClipboard = t.clipboardRange == t.start...t.end
         return VStack(spacing: 6) {
             HStack(spacing: 10) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 11, weight: .bold)).foregroundStyle(J.ink3)
+                    .help("Drag this card into your DAW or Finder")
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(.system(size: 14, weight: .semibold).monospacedDigit()).lineLimit(1)
-                    Text(meta).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(J.ink2)
+                    Text(name).font(.system(size: 14, weight: .semibold).monospacedDigit()).lineLimit(1).truncationMode(.middle)
+                    Text(meta).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(J.ink2).lineLimit(1)
                 }
-                Spacer()
-                if saved {
+                Spacer(minLength: 4)
+                if clipMode && !saved {
+                    if onClipboard {
+                        Pill(text: "copied", systemImage: "checkmark").overlay(Capsule().strokeBorder(J.sageSoft))
+                    } else {
+                        Button { model.copyClip() } label: {
+                            Text(t.clipboardRange == nil ? "copy" : "copy again")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(J.paper)
+                                .padding(.horizontal, 16).frame(height: 34)
+                                .background(Capsule().fill(J.sageDark))
+                                .shadow(color: J.sageDark.opacity(0.3), radius: 6, y: 2)
+                        }
+                        .buttonStyle(PressStyle())
+                        .help("Put the selected part on the clipboard (not saved to a folder)")
+                    }
+                    Button { Task { await model.save() } } label: { Pill(text: "save", systemImage: "folder") }
+                        .buttonStyle(PressStyle())
+                        .disabled(model.phase == .saving)
+                        .help("Also keep it in your audio folder")
+                } else if saved {
                     Button { if let item = model.lastSaved { model.reveal(item) } } label: { Pill(text: "saved", systemImage: "checkmark") }
                         .buttonStyle(PressStyle()).help("Show in Finder")
                     copyButton
@@ -487,8 +533,19 @@ struct ResultCard: View {
                 }
             }
             .glassCard(radius: J.rLG, padding: 12)
-            .onDrag { t.savedURL.flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider() }
-            if saved { whereLine(folder: s.audioFolder) }
+            // drag works before saving too: jesterec writes the selected part as a WAV on the spot
+            .onDrag { model.dragProvider() }
+            if saved {
+                whereLine(folder: s.audioFolder)
+            } else {
+                HStack(spacing: 5) {
+                    Image(systemName: "hand.draw").font(.system(size: 11))
+                    Text(clipMode && onClipboard ? "on your clipboard, ⌘V to paste · or drag the card into your DAW"
+                                                 : "drag the card into your DAW, no need to save first")
+                }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(J.sageDark)
+            }
         }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
@@ -597,7 +654,7 @@ struct RecentList: View {
     private var searchField: some View {
         HStack(spacing: 5) {
             Image(systemName: "magnifyingglass").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(J.ink3)
-            TextField("search", text: $model.recentQuery)
+            TextField("search recent files", text: $model.recentQuery)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
             if !model.recentQuery.isEmpty {
@@ -609,6 +666,7 @@ struct RecentList: View {
         .background(Capsule().fill(J.paper))
         .overlay(Capsule().strokeBorder(J.hairline))
         .frame(maxWidth: .infinity)
+        .help("Filter your recent files by name, like “92bpm”, “Am” or “Screen”")
     }
 
     private func row(_ item: LibraryItem) -> some View {

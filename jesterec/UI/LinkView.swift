@@ -97,8 +97,9 @@ struct LinkPanel: View {
             }
 
             HStack(spacing: 6) {
-                ToggleChip(title: model.linkPartOnly ? "only a part" : "whole video", systemImage: "scissors", offImage: "film",
+                ToggleChip(title: model.linkPartOnly ? "part" : "whole video", systemImage: "scissors", offImage: "film",
                            on: $model.linkPartOnly)
+                    .help(model.linkPartOnly ? "Only the part between the two times is downloaded" : "Tap to download only a part")
                 if model.linkPartOnly {
                     timeField("from", $model.linkFrom, placeholder: "0:42")
                     Image(systemName: "arrow.right").font(.system(size: 10, weight: .bold)).foregroundStyle(J.ink3)
@@ -126,14 +127,17 @@ struct LinkPanel: View {
 
     private func timeField(_ label: String, _ text: Binding<String>, placeholder: String) -> some View {
         let valid = text.wrappedValue.isEmpty || LinkConverter.parseTime(text.wrappedValue) != nil
-        return HStack(spacing: 4) {
+        return HStack(spacing: 5) {
             Text(label).font(.system(size: 11, weight: .semibold)).foregroundStyle(J.ink3)
+                .lineLimit(1).fixedSize()
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                .frame(width: 52)
+                .lineLimit(1)
+                .frame(width: 50)
         }
         .padding(.horizontal, 9).frame(height: 28)
+        .fixedSize()
         .background(Squircle(J.rSM).fill(J.paper))
         .overlay(Squircle(J.rSM).strokeBorder(valid ? J.hairline : J.red, lineWidth: valid ? 1 : 1.5))
     }

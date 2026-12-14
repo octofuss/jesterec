@@ -32,6 +32,14 @@ struct AudioSourceChoice: Codable, Equatable {
 
 enum ScreenTargetKind: String, Codable { case display, window, area }
 
+/// Where an audio recording goes when it's done.
+enum AudioDestination: String, Codable {
+    /// only jesterec's clip folder + the clipboard: paste or drag it, nothing lands in your audio folder
+    case clipboard
+    /// saved in the audio folder (and copied too if that setting is on)
+    case folder
+}
+
 enum VideoCodecChoice: String, Codable, CaseIterable { case h264, hevc }
 enum ContainerChoice: String, Codable, CaseIterable { case mov, mp4 }
 enum ResolutionChoice: String, Codable, CaseIterable { case full, half }
@@ -64,6 +72,7 @@ struct Settings: Codable, Equatable {
 
     // audio files
     var autoSave = true
+    var audioDestination: AudioDestination = .folder
     var copyAudioToClipboard = true
     /// add detected tempo and key to sample names, e.g. Sample_014_92bpm_Am.wav
     var tagBpmKey = false
@@ -162,6 +171,7 @@ extension Settings {
         sampleRate = v("sampleRate", sampleRate)
         stereo = v("stereo", stereo)
         autoSave = v("autoSave", autoSave)
+        audioDestination = v("audioDestination", audioDestination)
         copyAudioToClipboard = v("copyAudioToClipboard", copyAudioToClipboard)
         tagBpmKey = v("tagBpmKey", tagBpmKey)
         audioFolder = v("audioFolder", audioFolder)
