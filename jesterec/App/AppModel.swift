@@ -230,7 +230,8 @@ final class AppModel: ObservableObject {
     }
 
     /// Analyse off the main thread, then show the take for review (and auto-save if on).
-    private func prepareTake(channels: [[Float]], sampleRate: Double, mode: Mode, label: String, backup: [URL], note: String?) async {
+    /// `autoFinish: false` skips auto save/copy (used when you open a file just to trim it).
+    private func prepareTake(channels: [[Float]], sampleRate: Double, mode: Mode, label: String, backup: [URL], note: String?, autoFinish: Bool = true) async {
         guard let frames = channels.first?.count, frames > 0 else {
             backup.forEach { try? FileManager.default.removeItem(at: $0) }
             phase = .error
@@ -262,7 +263,7 @@ final class AppModel: ObservableObject {
             return
         }
         if let note { notice = note }
-        guard settings.autoSave else { return }
+        guard settings.autoSave && autoFinish else { return }
         if settings.audioDestination == .clipboard { copyClip() } else { await save() }
     }
 
@@ -606,7 +607,7 @@ final class AppModel: ObservableObject {
             let loaded = try await Task.detached(priority: .userInitiated) { try AudioFileLoader.load(url) }.value
             settings.mode = .audio
             await prepareTake(channels: loaded.channels, sampleRate: loaded.sampleRate, mode: .audio,
-                              label: url.deletingPathExtension().lastPathComponent, backup: [], note: nil)
+                              label: url.deletingPathExtension().lastPathComponent, backup: [], note: nil, autoFinish: false)
         } catch {
             message = "Couldn’t open \(url.lastPathComponent): \(error.localizedDescription)"
         }
