@@ -36,7 +36,7 @@ The project uses "Sign to Run Locally", so you don't need an Apple developer acc
 
 ### Keep it without Xcode
 
-Use **Product › Archive**, then **Distribute App › Custom › Copy App**, and drag `jesterec.app` into Applications. To launch it at login, go to System Settings › General › Login Items and add jesterec.
+Every build (⌘B or ⌘R) copies the finished app into **/Applications** automatically (a post-build step in the shared `jesterec` scheme). So: press **⌘B**, quit Xcode, and open jesterec from Applications or Spotlight. If a copy in Applications is running when you build, it's quit first so it can be replaced; just open it again afterwards. To launch it at login, go to System Settings › General › Login Items and add jesterec.
 
 ---
 
