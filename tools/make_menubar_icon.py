@@ -28,3 +28,13 @@ for sc,name in ((1,"p1"),(2,"p2")):
 # real-size dark menubar preview
 bar=Image.new("RGBA",(200,48),(30,30,30,255)); im=make(2)
 inv=Image.new("RGBA",im.size,(255,255,255,0)); inv.putalpha(im.getchannel("A")); bar.alpha_composite(inv,(80,6)); bar.save("/tmp/mbi/bar.png")
+
+# Trim to the artwork and centre it, so macOS centres the j itself (1x and 2x canvases match exactly).
+def _art(scale):
+    im = make(scale); return im.crop(im.getchannel("A").getbbox())
+def _place(a, W, H):
+    o = Image.new("RGBA", (W, H), (0, 0, 0, 0)); o.paste(a, ((W - a.width) // 2, (H - a.height) // 2), a); return o
+a1, a2 = _art(1), _art(2)
+W1 = max(a1.width, (a2.width + 1) // 2) + 2
+_place(a1, W1, 18).save(out + "/menubar.png")
+_place(a2, W1 * 2, 36).save(out + "/menubar@2x.png")
