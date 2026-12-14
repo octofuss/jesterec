@@ -439,7 +439,7 @@ struct StageView: View {
         case .processing: return model.settings.mode == .audio && model.settings.autoTrim ? "finding the edges…" : "finishing the file…"
         case .preparing: return "starting…"
         case .countdown: return "get ready"
-        default: return model.settings.mode == .screen ? "⌥⇧Space from anywhere" : "⌥⇧R from anywhere"
+        default: return "⌥⇧R from anywhere"
         }
     }
 

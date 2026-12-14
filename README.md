@@ -8,7 +8,7 @@ A small menu-bar recorder for the Mac, made for sampling.
 - **screen:** record the whole screen, one window or an area you drag, with system audio and/or your mic.
 - **link:** paste a YouTube or Instagram link and get WAV, MP3, MP4 or MOV, either the whole thing or just a part.
 
-**Shortcuts:** **⌥⇧R** records audio and **⌥⇧Space** records the screen, from any app. Press either again to stop.
+**Shortcut:** **⌥⇧R** starts and stops recording from any app, in whichever tab you picked last (audio or screen).
 
 Files go to **Downloads › jesterAudio** and **Downloads › jesterVideo**. You can change both in settings, and hovering over any setting explains what it does.
 

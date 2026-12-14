@@ -118,7 +118,7 @@ struct SettingsView: View {
                     .disabled(model.isRecording)
                     HStack(spacing: 8) {
                         Wordmark(size: 15, color: J.ink2)
-                        Text("⌥⇧R audio · ⌥⇧Space video, from anywhere").font(.system(size: 11)).foregroundStyle(J.ink3)
+                        Text("⌥⇧R records from anywhere").font(.system(size: 11)).foregroundStyle(J.ink3)
                     }
                     .padding(.top, 4).padding(.bottom, 10)
                 }

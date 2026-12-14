@@ -76,10 +76,9 @@ final class AppModel: ObservableObject {
     init() {
         settings = Settings.load()
         devices = InputDevice.all()
-        // ⌥⇧R: audio, ⌥⇧Space: screen video. Each uses that mode's current settings; either one stops a recording.
+        // ⌥⇧R starts or stops a recording in whichever tab (audio or screen) was picked last.
         hotKeys = [
-            HotKey(id: 1, keyCode: kVK_ANSI_R, modifiers: optionKey | shiftKey) { [weak self] in self?.shortcut(.audio) },
-            HotKey(id: 2, keyCode: kVK_Space, modifiers: optionKey | shiftKey) { [weak self] in self?.shortcut(.screen) }
+            HotKey(id: 1, keyCode: kVK_ANSI_R, modifiers: optionKey | shiftKey) { [weak self] in self?.toggleRecord() }
         ]
         recoverInterruptedTake()
         NotificationCenter.default.addObserver(forName: AVCaptureDevice.wasConnectedNotification, object: nil, queue: .main) { [weak self] _ in
@@ -107,20 +106,6 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: record / stop
-
-    /// Global shortcut: stop whatever is recording, or switch to `mode` and start recording.
-    func shortcut(_ mode: Mode) {
-        switch phase {
-        case .recording:
-            Task { await stop() }
-        case .idle, .review, .saved, .error:
-            if case .working = link.state { return }   // don't interrupt a link download
-            settings.mode = mode
-            Task { await start() }
-        default:
-            break
-        }
-    }
 
     func toggleRecord() {
         if settings.mode == .link && phase != .recording { return }
